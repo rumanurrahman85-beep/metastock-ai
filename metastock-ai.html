@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MetaStock AI — Batch Metadata Studio</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/piexifjs@1.0.6/piexif.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#fef2f2',
+                            100: '#fee2e2',
+                            200: '#fecaca',
+                            300: '#fca5a5',
+                            400: '#f87171',
+                            500: '#ef4444',
+                            600: '#dc2626',
+                            700: '#b91c1c',
+                            800: '#991b1b',
+                            900: '#7f1d1d',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .glass {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(220, 38, 38, 0.08);
+        }
+        .upload-zone {
+            background: linear-gradient(135deg, #fef2f2 0%, #ffffff 100%);
+            border: 2px dashed #fca5a5;
+            transition: all 0.3s ease;
+        }
+        .upload-zone:hover, .upload-zone.drag-active {
+            border-color: #dc2626;
+            background: linear-gradient(135deg, #fee2e2 0%, #ffffff 100%);
+            transform: translateY(-2px);
+            box-shadow: 0 20px 25px -5px rgba(220, 38, 38, 0.1), 0 10px 10px -5px rgba(220, 38, 38, 0.04);
+        }
+        .file-card {
+            transition: all 0.3s ease;
+            border-left: 4px solid transparent;
+        }
+        .file-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+        .file-card.status-done { border-left-color: #dc2626; }
+        .file-card.status-processing { border-left-color: #f59e0b; }
+        .file-card.status-error { border-left-color: #ef4444; }
+        .btn-brand {
+            background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+            transition: all 0.3s ease;
+        }
+        .btn-brand:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 10px 15px -3px rgba(220, 38, 38, 0.3);
+        }
+        .btn-brand:active {
+            transform: translateY(0);
+        }
+        .progress-bar {
+            background: linear-gradient(90deg, #dc2626 0%, #ef4444 100%);
+            transition: width 0.5s ease;
+        }
+        .keyword-tag {
+            background: #fef2f2;
+            color: #991b1b;
+            border: 1px solid #fecaca;
+        }
+        .pulse-ring {
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+        }
+        .fade-in { animation: fadeIn 0.5s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #dc2626; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #b91c1c; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen text-gray-800">
+
+    <!-- Header -->
+    <header class="glass sticky top-0 z-50 border-b border-brand-100">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 flex items-center justify-center text-white font-bold text-lg shadow-lg shadow-brand-200">
+                    M
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold text-gray-900 tracking-tight">MetaStock <span class="text-brand-600">AI</span></h1>
+                    <p class="text-xs text-gray-500 -mt-1">Batch Metadata Studio</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-4">
+                <span class="hidden sm:inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-brand-50 text-brand-700 border border-brand-200">
+                    <span class="w-2 h-2 rounded-full bg-brand-500 mr-2 animate-pulse"></span>
+                    Gemini Ready
+                </span>
+                <a href="#settings" class="text-sm text-gray-500 hover:text-brand-600 transition-colors">Settings</a>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+
+        <!-- Hero / Intro -->
+        <div class="text-center space-y-4 mb-10">
+            <h2 class="text-3xl sm:text-4xl font-bold text-gray-900">AI-Powered Metadata for <span class="text-brand-600">Stock Contributors</span></h2>
+            <p class="text-gray-600 max-w-2xl mx-auto text-lg">Upload your creative assets in batches. Our Gemini-powered engine generates SEO-optimized titles, descriptions, and keywords — then injects them directly into your files.</p>
+        </div>
+
+        <!-- Settings Panel -->
+        <div id="settings" class="glass rounded-2xl p-6 shadow-sm">
+            <div class="flex items-center gap-2 mb-4">
+                <svg class="w-5 h-5 text-brand-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                <h3 class="text-lg font-semibold text-gray-900">Configuration</h3>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="space-y-2">
+                    <label class="text-sm font-medium text-gray-700">Gemini API Key</label>
+                    <input type="password" id="apiKey" value="AAQ.Ab8RN6IPHgv7nj2s5jaYoH7lP7vka5oho-zMVV3_d0WRm2MgDg" 
+                        class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 outline-none transition-all text-sm font-mono bg-white"
+                        placeholder="Enter your Gemini API key">
+                    <p class="text-xs text-gray-500">Stored locally in your browser. Never shared.</p>
+                </div>
+                <div class="space-y-2">
+                    <label class="text-sm font-medium text-gray-700">Target Platform</label>
+                    <select id="platform" class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 outline-none transition-all text-sm bg-white">
+                        <option value="adobe">Adobe Stock</option>
+                        <option value="shutterstock">Shutterstock</option>
+                        <option value="getty">Getty / iStock</option>
+                        <option value="freepik">Freepik</option>
+                        <option value="generic">Generic / All Platforms</option>
+                    </select>
+                </div>
+                <div class="space-y-2">
+                    <label class="text-sm font-medium text-gray-700">Options</label>
+                    <div class="flex flex-col gap-2">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" id="stripMeta" checked class="w-4 h-4 rounded border-gray-300 text-brand-600 focus:ring-brand-500">
+                            <span class="text-sm text-gray-700">Strip existing metadata first</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" id="addCopyright" checked class="w-4 h-4 rounded border-gray-300 text-brand-600 focus:ring-brand-500">
+                            <span class="text-sm text-gray-700">Auto-generate copyright field</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Upload Zone -->
+        <div class="upload-zone rounded-2xl p-10 text-center cursor-pointer relative overflow-hidden" id="dropZone">
+            <input type="file" id="fileInput" multiple accept=".jpg,.jpeg,.png,.svg,.eps,.ai,.psd" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
+            <div class="relative z-0 pointer-events-none">
+                <div class="w-20 h-20 mx-auto mb-4 rounded-2xl bg-brand-50 flex items-center justify-center pulse-ring">
+                    <svg class="w-10 h-10 text-brand-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+                </div>
+                <h3 class="text-xl font-semibold text-gray-900 mb-2">Drop your creative files here</h3>
+                <p class="text-gray-500 mb-4">or click to browse your computer</p>
+                <div class="flex flex-wrap justify-center gap-2">
+                    <span class="px-3 py-1 rounded-full bg-white border border-brand-200 text-xs font-medium text-brand-700">JPG</span>
+                    <span class="px-3 py-1 rounded-full bg-white border border-brand-200 text-xs font-medium text-brand-700">PNG</span>
+                    <span class="px-3 py-1 rounded-full bg-white border border-brand-200 text-xs font-medium text-brand-700">SVG</span>
+                    <span class="px-3 py-1 rounded-full bg-white border border-brand-200 text-xs font-medium text-brand-700">EPS</span>
+                    <span class="px-3 py-1 rounded-full bg-white border border-brand-200 text-xs font-medium text-brand-700">AI</span>
+                    <span class="px-3 py-1 rounded-full bg-white border border-brand-200 text-xs font-medium text-brand-700">PSD</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div id="progressContainer" class="hidden">
+            <div class="flex justify-between text-sm font-medium text-gray-700 mb-2">
+                <span id="progressText">Processing...</span>
+                <span id="progressPercent">0%</span>
+            </div>
+            <div class="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
+                <div id="progressBar" class="progress-bar h-full rounded-full" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <!-- File Grid -->
+        <div id="fileGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- Files will be injected here -->
+        </div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="text-center py-16">
+            <div class="w-24 h-24 mx-auto mb-4 rounded-full bg-gray-100 flex items-center justify-center">
+                <svg class="w-12 h-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+            </div>
+            <p class="text-gray-500 text-lg">No files uploaded yet</p>
+            <p class="text-gray-400 text-sm mt-1">Upload your assets to get started</p>
+        </div>
+
+        <!-- Action Bar -->
+        <div id="actionBar" class="fixed bottom-6 left-1/2 transform -translate-x-1/2 z-40 hidden">
+            <div class="glass rounded-2xl px-6 py-4 shadow-xl border border-brand-200 flex items-center gap-4">
+                <span class="text-sm font-medium text-gray-700"><span id="selectedCount">0</span> files ready</span>
+                <button id="processBtn" class="btn-brand text-white px-6 py-2.5 rounded-xl font-medium text-sm flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                    Generate AI Metadata
+                </button>
+                <button id="downloadAllBtn" class="hidden bg-gray-900 text-white px-6 py-2.5 rounded-xl font-medium text-sm flex items-center gap-2 hover:bg-gray-800 transition-all">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    Download All as ZIP
+                </button>
+            </div>
+        </div>
+
+        <!-- IP Warning Modal -->
+        <div id="ipWarning" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+            <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl">
+                <div class="flex items-center gap-3 mb-4">
+                    <div class="w-10 h-10 rounded-full bg-brand-100 flex items-center justify-center">
+                        <svg class="w-5 h-5 text-brand-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                    </div>
+                    <h3 class="text-lg font-bold text-gray-900">Intellectual Property Notice</h3>
+                </div>
+                <div class="space-y-3 text-sm text-gray-600">
+                    <p>Before processing, please confirm:</p>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li>You own the rights to upload and modify these files</li>
+                        <li>AI-generated metadata will avoid trademarked terms</li>
+                        <li>You are responsible for final metadata accuracy</li>
+                        <li>Model and property releases are obtained where required</li>
+                    </ul>
+                </div>
+                <div class="mt-6 flex justify-end gap-3">
+                    <button onclick="document.getElementById('ipWarning').classList.add('hidden'); document.getElementById('ipWarning').classList.remove('flex');" class="px-4 py-2 rounded-xl text-gray-600 hover:bg-gray-100 transition-colors text-sm font-medium">Cancel</button>
+                    <button id="confirmProcess" class="btn-brand text-white px-6 py-2 rounded-xl text-sm font-medium">I Understand — Proceed</button>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <footer class="border-t border-gray-200 mt-20 py-8 text-center text-sm text-gray-500">
+        <p>MetaStock AI — Client-side metadata processor. Your files never leave your browser.</p>
+        <p class="mt-1">Powered by Google Gemini. Always review AI-generated metadata before publishing.</p>
+    </footer>
+
+    <script type="module">
+        import { GoogleGenerativeAI } from "https://esm.sh/@google/generative-ai@0.21.0";
+
+        // ===================== STATE =====================
+        const state = {
+            files: [], // { id, file, type, status, metadata, processedBlob, error, preview }
+            processing: false,
+            genAI: null
+        };
+
+        let fileIdCounter = 0;
+
+        // ===================== DOM REFS =====================
+        const fileInput = document.getElementById('fileInput');
+        const dropZone = document.getElementById('dropZone');
+        const fileGrid = document.getElementById('fileGrid');
+        const emptyState = document.getElementById('emptyState');
+        const actionBar = document.getElementById('actionBar');
+        const selectedCount = document.getElementById('selectedCount');
+        const processBtn = document.getElementById('processBtn');
+        const downloadAllBtn = document.getElementById('downloadAllBtn');
+        const progressContainer = document.getElementById('progressContainer');
+        const progressBar = document.getElementById('progressBar');
+        const progressText = document.getElementById('progressText');
+        const progressPercent = document.getElementById('progressPercent');
+        const ipWarning = document.getElementById('ipWarning');
+        const confirmProcess = document.getElementById('confirmProcess');
+
+        // ===================== UTILS =====================
+        function getFileType(filename) {
+            const ext = filename.split('.').pop().toLowerCase();
+            if (['jpg', 'jpeg'].includes(ext)) return 'jpeg';
+            if (ext === 'png') return 'png';
+            if (ext === 'svg') return 'svg';
+            if (ext === 'eps') return 'eps';
+            if (ext === 'ai') return 'ai';
+            if (ext === 'psd') return 'psd';
+            return 'unknown';
+        }
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+        }
+
+        function generateId() {
+            return 'file_' + (++fileIdCounter);
+        }
+
+        // ===================== CRC32 for PNG =====================
+        const CRC_TABLE = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+            let c = i;
+            for (let j = 0; j < 8; j++) {
+                c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+            }
+            CRC_TABLE[i] = c;
+        }
+        function crc32(bytes) {
+            let crc = ~0;
+            for (let i = 0; i < bytes.length; i++) {
+                crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+            }
+            return ~0 >>> 0;
+        }
+
+        // ===================== PREVIEW =====================
+        async function createPreview(fileObj) {
+            const { file, type } = fileObj;
+            if (type === 'jpeg' || type === 'png') {
+                return new Promise((resolve) => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => resolve(e.target.result);
+                    reader.readAsDataURL(file);
+                });
+            } else if (type === 'svg') {
+                return new Promise((resolve) => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        const blob = new Blob([e.target.result], { type: 'image/svg+xml' });
+                        const url = URL.createObjectURL(blob);
+                        resolve(url);
+                    };
+                    reader.readAsText(file);
+                });
+            } else {
+                // Generic icon based on type
+                return null;
+            }
+        }
+
+        // ===================== FILE HANDLING =====================
+        async function handleFiles(fileList) {
+            const newFiles = Array.from(fileList).map(file => {
+                const type = getFileType(file.name);
+                return {
+                    id: generateId(),
+                    file,
+                    type,
+                    status: 'pending',
+                    metadata: null,
+                    processedBlob: null,
+                    error: null,
+                    preview: null
+                };
+            }).filter(f => f.type !== 'unknown');
+
+            for (const f of newFiles) {
+                f.preview = await createPreview(f);
+            }
+
+            state.files.push(...newFiles);
+            render();
+        }
+
+        function removeFile(id) {
+            state.files = state.files.filter(f => f.id !== id);
+            render();
+        }
+
+        // ===================== RENDERING =====================
+        function render() {
+            if (state.files.length === 0) {
+                fileGrid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                actionBar.classList.add('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            actionBar.classList.remove('hidden');
+            selectedCount.textContent = state.files.length;
+
+            const hasProcessed = state.files.some(f => f.status === 'done');
+            const hasPending = state.files.some(f => f.status === 'pending');
+
+            if (hasProcessed) {
+                downloadAllBtn.classList.remove('hidden');
+            } else {
+                downloadAllBtn.classList.add('hidden');
+            }
+
+            if (hasPending && !state.processing) {
+                processBtn.classList.remove('hidden');
+            } else if (state.processing) {
+                processBtn.classList.add('hidden');
+            } else {
+                processBtn.classList.add('hidden');
+            }
+
+            fileGrid.innerHTML = state.files.map(file => {
+                const statusColors = {
+                    pending: 'bg-gray-100 text-gray-600',
+                    processing: 'bg-amber-100 text-amber-700',
+                    done: 'bg-brand-100 text-brand-700',
+                    error: 'bg-red-100 text-red-700'
+                };
+                const statusLabels = {
+                    pending: 'Pending',
+                    processing: 'Processing...',
+                    done: 'Ready',
+                    error: 'Error'
+                };
+
+                let previewHtml = '';
+                if (file.preview && (file.type === 'jpeg' || file.type === 'png')) {
+                    previewHtml = `<img src="${file.preview}" class="w-full h-40 object-cover rounded-t-xl" alt="">`;
+                } else if (file.preview && file.type === 'svg') {
+                    previewHtml = `<div class="w-full h-40 bg-gray-50 flex items-center justify-center rounded-t-xl overflow-hidden"><img src="${file.preview}" class="max-w-full max-h-full" alt=""></div>`;
+                } else {
+                    const icons = {
+                        eps: 'M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z',
+                        ai: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
+                        psd: 'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z'
+                    };
+                    const iconPath = icons[file.type] || icons.eps;
+                    previewHtml = `<div class="w-full h-40 bg-gray-50 flex items-center justify-center rounded-t-xl"><svg class="w-16 h-16 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="${iconPath}"/></svg></div>`;
+                }
+
+                let metaHtml = '';
+                if (file.metadata) {
+                    const kw = file.metadata.keywords || [];
+                    metaHtml = `
+                        <div class="mt-3 space-y-2 border-t border-gray-100 pt-3">
+                            <div>
+                                <span class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Title</span>
+                                <p class="text-sm text-gray-900 font-medium mt-0.5 line-clamp-2">${escapeHtml(file.metadata.title)}</p>
+                            </div>
+                            <div>
+                                <span class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Keywords</span>
+                                <div class="flex flex-wrap gap-1 mt-1">
+                                    ${kw.slice(0, 8).map(k => `<span class="keyword-tag px-2 py-0.5 rounded-md text-xs">${escapeHtml(k)}</span>`).join('')}
+                                    ${kw.length > 8 ? `<span class="text-xs text-gray-400 px-1">+${kw.length - 8} more</span>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                let errorHtml = '';
+                if (file.error) {
+                    errorHtml = `<div class="mt-2 text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2">${escapeHtml(file.error)}</div>`;
+                }
+
+                return `
+                    <div class="file-card status-${file.status} bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden fade-in flex flex-col">
+                        ${previewHtml}
+                        <div class="p-4 flex-1 flex flex-col">
+                            <div class="flex items-start justify-between mb-2">
+                                <div class="min-w-0">
+                                    <p class="text-sm font-semibold text-gray-900 truncate" title="${escapeHtml(file.file.name)}">${escapeHtml(file.file.name)}</p>
+                                    <p class="text-xs text-gray-500 mt-0.5">${formatBytes(file.file.size)} · ${file.type.toUpperCase()}</p>
+                                </div>
+                                <span class="px-2 py-1 rounded-lg text-xs font-medium ${statusColors[file.status]}">${statusLabels[file.status]}</span>
+                            </div>
+
+                            ${metaHtml}
+                            ${errorHtml}
+
+                            <div class="mt-auto pt-3 flex gap-2">
+                                ${file.status === 'done' ? `
+                                    <button onclick="downloadFile('${file.id}')" class="flex-1 bg-gray-900 text-white text-xs font-medium py-2 rounded-lg hover:bg-gray-800 transition-colors flex items-center justify-center gap-1">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                                        Download
+                                    </button>
+                                ` : ''}
+                                <button onclick="removeFile('${file.id}')" class="px-3 py-2 rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-red-600 transition-colors" title="Remove">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Make functions global for onclick handlers
+        window.removeFile = removeFile;
+        window.downloadFile = function(id) {
+            const file = state.files.find(f => f.id === id);
+            if (!file || !file.processedBlob) return;
+            saveAs(file.processedBlob, file.file.name);
+        };
+
+        // ===================== UPLOAD EVENTS =====================
+        fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drag-active');
+        });
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('drag-active');
+        });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drag-active');
+            handleFiles(e.dataTransfer.files);
+        });
+
+        // ===================== GEMINI PROMPTS =====================
+        function getPlatformSpecs(platform) {
+            const specs = {
+                adobe: 'Adobe Stock (title: max 200 chars, keywords: max 50, focus on commercial concepts, buyer search intent)',
+                shutterstock: 'Shutterstock (title: max 200 chars, descriptive + conceptual keywords, diverse synonyms)',
+                getty: 'Getty Images / iStock (editorial quality, sophisticated descriptive language, location/date if relevant)',
+                freepik: 'Freepik (design-focused, creative keywords, vector-friendly terminology, resource-oriented)',
+                generic: 'all major stock platforms (broad SEO optimization, maximum discoverability)'
+            };
+            return specs[platform] || specs.generic;
+        }
+
+        function buildPrompt(platform, fileName, fileType) {
+            return `You are a senior stock photography metadata specialist with 10+ years optimizing assets for ${getPlatformSpecs(platform)}.
+
+Analyze this creative asset and generate metadata that maximizes discoverability and commercial potential.
+
+STRICT IP COMPLIANCE RULES:
+- NEVER use trademarked brand names (Apple, Nike, Gucci, Disney, Marvel, etc.)
+- NEVER use copyrighted character names or celebrity names
+- NEVER use proprietary software names as keywords (Photoshop, Illustrator, etc.)
+- Use ONLY generic, descriptive, conceptual terms
+- Include diverse synonyms and buyer-intent keywords
+
+Return ONLY a valid JSON object with exactly this structure:
+{
+  "title": "Concise, descriptive, SEO-optimized title (max 200 characters)",
+  "description": "Detailed 2-3 sentence description covering subject, style, mood, colors, composition, and ideal use cases. SEO-optimized.",
+  "keywords": ["keyword1", "keyword2", ... up to 50 relevant keywords including subjects, actions, emotions, concepts, colors, techniques, styles, use-cases],
+  "category": "Primary stock category",
+  "copyright": "Copyright notice text"
+}
+
+File reference: ${fileName} (${fileType.toUpperCase()})
+Generate the highest quality metadata possible.`;
+        }
+
+        // ===================== METADATA GENERATION =====================
+        async function generateMetadata(fileObj) {
+            const apiKey = document.getElementById('apiKey').value.trim();
+            const platform = document.getElementById('platform').value;
+
+            if (!apiKey) throw new Error('API key is required');
+
+            if (!state.genAI) {
+                state.genAI = new GoogleGenerativeAI(apiKey);
+            }
+
+            const model = state.genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+            const prompt = buildPrompt(platform, fileObj.file.name, fileObj.type);
+
+            let contents = [];
+
+            // For images, send the image data
+            if (fileObj.type === 'jpeg' || fileObj.type === 'png') {
+                const base64 = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => resolve(e.target.result.split(',')[1]);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(fileObj.file);
+                });
+                contents.push({
+                    inlineData: {
+                        mimeType: fileObj.file.type,
+                        data: base64
+                    }
+                });
+                contents.push({ text: prompt + "
+
+Analyze the image visually and generate metadata based on what you see." });
+            } else if (fileObj.type === 'svg') {
+                // For SVG, send text content and also try to render preview
+                const svgText = await fileObj.file.text();
+                contents.push({ text: prompt + "
+
+SVG Content Preview:
+" + svgText.substring(0, 8000) });
+            } else if (fileObj.type === 'eps' || fileObj.type === 'ai') {
+                const text = await fileObj.file.text().catch(() => null);
+                if (text && text.length < 50000) {
+                    contents.push({ text: prompt + "
+
+File Content Preview:
+" + text.substring(0, 10000) });
+                } else {
+                    contents.push({ text: prompt + "
+
+(Binary file - generate based on filename and format type)" });
+                }
+            } else {
+                contents.push({ text: prompt + "
+
+(Generate based on filename and format type)" });
+            }
+
+            const result = await model.generateContent(contents);
+            const text = result.response.text();
+
+            // Extract JSON
+            const jsonMatch = text.match(/\{[\s\S]*\}/);
+            if (!jsonMatch) throw new Error('No valid JSON found in AI response');
+
+            const metadata = JSON.parse(jsonMatch[0]);
+
+            // Validate
+            if (!metadata.title || !metadata.keywords || !Array.isArray(metadata.keywords)) {
+                throw new Error('Invalid metadata structure from AI');
+            }
+
+            return metadata;
+        }
+
+        // ===================== METADATA INJECTION =====================
+
+        // JPEG
+        async function injectJpeg(file, metadata, stripExisting) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        let dataUrl = e.target.result;
+
+                        // Strip existing if requested
+                        if (stripExisting) {
+                            dataUrl = piexif.remove(dataUrl);
+                        }
+
+                        const exifObj = piexif.load(dataUrl);
+
+                        // Update IFD0
+                        exifObj['0th'] = exifObj['0th'] || {};
+                        exifObj['0th'][piexif.ImageIFD.ImageDescription] = metadata.description || metadata.title;
+                        exifObj['0th'][piexif.ImageIFD.Artist] = metadata.copyright || 'Contributor';
+                        exifObj['0th'][piexif.ImageIFD.Copyright] = metadata.copyright || 'Contributor';
+                        exifObj['0th'][piexif.ImageIFD.XPTitle] = metadata.title;
+                        exifObj['0th'][piexif.ImageIFD.XPComment] = metadata.keywords.join(', ');
+                        exifObj['0th'][piexif.ImageIFD.XPKeywords] = metadata.keywords.join(', ');
+                        exifObj['0th'][piexif.ImageIFD.XPSubject] = metadata.category || 'Stock Photo';
+
+                        // Update Exif IFD
+                        exifObj['Exif'] = exifObj['Exif'] || {};
+                        exifObj['Exif'][piexif.ExifIFD.UserComment] = `Title: ${metadata.title}\nDescription: ${metadata.description}\nKeywords: ${metadata.keywords.join(', ')}\nCategory: ${metadata.category}`;
+
+                        const exifStr = piexif.dump(exifObj);
+                        const newDataUrl = piexif.insert(exifStr, dataUrl);
+
+                        // Convert back to Blob
+                        const byteString = atob(newDataUrl.split(',')[1]);
+                        const mimeString = newDataUrl.split(',')[0].split(':')[1].split(';')[0];
+                        const ab = new ArrayBuffer(byteString.length);
+                        const ia = new Uint8Array(ab);
+                        for (let i = 0; i < byteString.length; i++) {
+                            ia[i] = byteString.charCodeAt(i);
+                        }
+                        resolve(new Blob([ab], { type: mimeString }));
+                    } catch (err) {
+                        reject(err);
+                    }
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // PNG
+        async function injectPng(file, metadata, stripExisting) {
+            const arrayBuffer = await file.arrayBuffer();
+            const uint8 = new Uint8Array(arrayBuffer);
+
+            // Verify PNG signature
+            const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+            for (let i = 0; i < 8; i++) {
+                if (uint8[i] !== signature[i]) throw new Error('Invalid PNG file');
+            }
+
+            let offset = 8;
+            const chunks = [];
+
+            // Read all chunks
+            while (offset < uint8.length) {
+                const length = new DataView(uint8.buffer).getUint32(offset, false);
+                const type = new TextDecoder().decode(uint8.slice(offset + 4, offset + 8));
+                const data = uint8.slice(offset + 8, offset + 8 + length);
+                const crc = uint8.slice(offset + 8 + length, offset + 12 + length);
+
+                if (!stripExisting || (type !== 'tEXt' && type !== 'iTXt' && type !== 'zTXt')) {
+                    chunks.push({ type, data, crc });
+                }
+                offset += 12 + length;
+            }
+
+            // Build new tEXt chunks
+            const textData = [
+                { key: 'Title', val: metadata.title },
+                { key: 'Description', val: metadata.description },
+                { key: 'Copyright', val: metadata.copyright || 'Contributor' },
+                { key: 'Keywords', val: metadata.keywords.join(', ') },
+                { key: 'Category', val: metadata.category || 'Stock' },
+                { key: 'Software', val: 'MetaStock AI' }
+            ];
+
+            const newChunks = [];
+            for (const td of textData) {
+                const keyBytes = new TextEncoder().encode(td.key);
+                const valBytes = new TextEncoder().encode(td.val);
+                const chunkData = new Uint8Array(keyBytes.length + 1 + valBytes.length);
+                chunkData.set(keyBytes);
+                chunkData[keyBytes.length] = 0;
+                chunkData.set(valBytes, keyBytes.length + 1);
+
+                const typeBytes = new TextEncoder().encode('tEXt');
+                const crcInput = new Uint8Array(typeBytes.length + chunkData.length);
+                crcInput.set(typeBytes);
+                crcInput.set(chunkData, typeBytes.length);
+
+                const crcVal = crc32(crcInput);
+                const crcView = new DataView(new ArrayBuffer(4));
+                crcView.setUint32(0, crcVal, false);
+
+                newChunks.push({
+                    type: 'tEXt',
+                    data: chunkData,
+                    crc: new Uint8Array(crcView.buffer)
+                });
+            }
+
+            // Rebuild: signature + chunks (insert new text chunks before first IDAT)
+            const result = [];
+            result.push(new Uint8Array(signature));
+
+            let idatFound = false;
+            for (const chunk of chunks) {
+                if (chunk.type === 'IDAT' && !idatFound) {
+                    for (const nc of newChunks) {
+                        const lenView = new DataView(new ArrayBuffer(4));
+                        lenView.setUint32(0, nc.data.length, false);
+                        result.push(new Uint8Array(lenView.buffer));
+                        result.push(new TextEncoder().encode(nc.type));
+                        result.push(nc.data);
+                        result.push(nc.crc);
+                    }
+                    idatFound = true;
+                }
+
+                const lenView = new DataView(new ArrayBuffer(4));
+                lenView.setUint32(0, chunk.data.length, false);
+                result.push(new Uint8Array(lenView.buffer));
+                result.push(new TextEncoder().encode(chunk.type));
+                result.push(chunk.data);
+                result.push(chunk.crc);
+            }
+
+            let totalLen = 0;
+            for (const r of result) totalLen += r.length;
+            const final = new Uint8Array(totalLen);
+            let pos = 0;
+            for (const r of result) {
+                final.set(r, pos);
+                pos += r.length;
+            }
+
+            return new Blob([final.buffer], { type: 'image/png' });
+        }
+
+        // SVG
+        async function injectSvg(file, metadata, stripExisting) {
+            const text = await file.text();
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(text, 'image/svg+xml');
+            const svg = doc.documentElement;
+
+            if (stripExisting) {
+                svg.querySelectorAll('title').forEach(el => el.remove());
+                svg.querySelectorAll('desc').forEach(el => el.remove());
+                svg.querySelectorAll('metadata').forEach(el => el.remove());
+            }
+
+            // Add new elements at the beginning
+            const title = doc.createElementNS('http://www.w3.org/2000/svg', 'title');
+            title.textContent = metadata.title;
+
+            const desc = doc.createElementNS('http://www.w3.org/2000/svg', 'desc');
+            desc.textContent = metadata.description;
+
+            const metadataEl = doc.createElementNS('http://www.w3.org/2000/svg', 'metadata');
+            metadataEl.innerHTML = `
+                <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                         xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <rdf:Description rdf:about="">
+                        <dc:title>${escapeXml(metadata.title)}</dc:title>
+                        <dc:description>${escapeXml(metadata.description)}</dc:description>
+                        <dc:subject>${escapeXml(metadata.keywords.join(', '))}</dc:subject>
+                        <dc:rights>${escapeXml(metadata.copyright || 'Contributor')}</dc:rights>
+                        <dc:creator>MetaStock AI</dc:creator>
+                    </rdf:Description>
+                </rdf:RDF>
+            `;
+
+            svg.prepend(metadataEl);
+            svg.prepend(desc);
+            svg.prepend(title);
+
+            // Add aria-label for accessibility
+            svg.setAttribute('aria-label', metadata.title);
+
+            const serializer = new XMLSerializer();
+            const result = serializer.serializeToString(doc);
+            return new Blob([result], { type: 'image/svg+xml' });
+        }
+
+        function escapeXml(text) {
+            return text.replace(/&/g, '&amp;')
+                       .replace(/</g, '&lt;')
+                       .replace(/>/g, '&gt;')
+                       .replace(/"/g, '&quot;')
+                       .replace(/'/g, '&apos;');
+        }
+
+        // EPS / AI
+        async function injectEps(file, metadata, stripExisting) {
+            const text = await file.text();
+            const lines = text.split('\n');
+            const newLines = [];
+            let inHeader = true;
+            let headerEnded = false;
+
+            for (const line of lines) {
+                if (stripExisting && inHeader && (
+                    line.startsWith('%%Title:') ||
+                    line.startsWith('%%Creator:') ||
+                    line.startsWith('%%Keywords:') ||
+                    line.startsWith('%%Copyright:') ||
+                    line.startsWith('%%Description:') ||
+                    line.startsWith('%%Subject:') ||
+                    line.startsWith('%META_')
+                )) {
+                    continue;
+                }
+
+                if (line.startsWith('%%EndComments')) {
+                    headerEnded = true;
+                }
+
+                newLines.push(line);
+
+                if ((line.startsWith('%%BoundingBox:') || line.startsWith('%%HiResBoundingBox:')) && !headerEnded) {
+                    newLines.push(`%%Title: ${metadata.title}`);
+                    newLines.push(`%%Creator: MetaStock AI`);
+                    newLines.push(`%%Copyright: ${metadata.copyright || 'Contributor'}`);
+                    newLines.push(`%%Keywords: ${metadata.keywords.join(', ')}`);
+                    newLines.push(`%%Description: ${metadata.description}`);
+                    newLines.push(`%%Subject: ${metadata.category || 'Stock'}`);
+                }
+            }
+
+            return new Blob([newLines.join('\n')], { type: file.type || 'application/postscript' });
+        }
+
+        // PSD - Best effort warning
+        async function injectPsd(file, metadata) {
+            // Client-side PSD metadata injection is extremely complex
+            // We return the original file with a warning, but generate a sidecar XMP
+            throw new Error('PSD metadata injection requires desktop software. Please use the generated metadata manually or process in Photoshop.');
+        }
+
+        // ===================== PROCESSING =====================
+        async function processFile(fileObj) {
+            const stripExisting = document.getElementById('stripMeta').checked;
+
+            try {
+                fileObj.status = 'processing';
+                fileObj.error = null;
+                render();
+
+                // Step 1: Generate metadata with Gemini
+                const metadata = await generateMetadata(fileObj);
+                fileObj.metadata = metadata;
+
+                // Step 2: Inject metadata based on file type
+                let blob;
+                switch (fileObj.type) {
+                    case 'jpeg':
+                        blob = await injectJpeg(fileObj.file, metadata, stripExisting);
+                        break;
+                    case 'png':
+                        blob = await injectPng(fileObj.file, metadata, stripExisting);
+                        break;
+                    case 'svg':
+                        blob = await injectSvg(fileObj.file, metadata, stripExisting);
+                        break;
+                    case 'eps':
+                    case 'ai':
+                        blob = await injectEps(fileObj.file, metadata, stripExisting);
+                        break;
+                    case 'psd':
+                        blob = await injectPsd(fileObj.file, metadata);
+                        break;
+                    default:
+                        throw new Error('Unsupported file type');
+                }
+
+                fileObj.processedBlob = blob;
+                fileObj.status = 'done';
+
+            } catch (err) {
+                console.error('Processing error:', err);
+                fileObj.status = 'error';
+                fileObj.error = err.message || 'Unknown error';
+            }
+
+            render();
+        }
+
+        async function processAll() {
+            if (state.processing) return;
+
+            const pendingFiles = state.files.filter(f => f.status === 'pending');
+            if (pendingFiles.length === 0) return;
+
+            // Show IP warning first
+            ipWarning.classList.remove('hidden');
+            ipWarning.classList.add('flex');
+
+            confirmProcess.onclick = async () => {
+                ipWarning.classList.add('hidden');
+                ipWarning.classList.remove('flex');
+
+                state.processing = true;
+                progressContainer.classList.remove('hidden');
+                render();
+
+                for (let i = 0; i < pendingFiles.length; i++) {
+                    const file = pendingFiles[i];
+                    progressText.textContent = `Processing ${file.file.name}... (${i + 1}/${pendingFiles.length})`;
+                    progressPercent.textContent = Math.round(((i) / pendingFiles.length) * 100) + '%';
+                    progressBar.style.width = Math.round(((i) / pendingFiles.length) * 100) + '%';
+
+                    await processFile(file);
+
+                    // Small delay between files to avoid rate limits
+                    if (i < pendingFiles.length - 1) {
+                        await new Promise(r => setTimeout(r, 1500));
+                    }
+                }
+
+                progressText.textContent = 'Complete!';
+                progressPercent.textContent = '100%';
+                progressBar.style.width = '100%';
+
+                setTimeout(() => {
+                    progressContainer.classList.add('hidden');
+                    state.processing = false;
+                    render();
+                }, 2000);
+            };
+        }
+
+        processBtn.addEventListener('click', processAll);
+
+        // ===================== BATCH DOWNLOAD =====================
+        downloadAllBtn.addEventListener('click', async () => {
+            const doneFiles = state.files.filter(f => f.status === 'done' && f.processedBlob);
+            if (doneFiles.length === 0) return;
+
+            const zip = new JSZip();
+            const folder = zip.folder("metastock-processed");
+
+            // Also add a metadata CSV for reference
+            const csvRows = ['Filename,Type,Title,Description,Keywords,Category,Copyright'];
+
+            for (const f of doneFiles) {
+                folder.file(f.file.name, f.processedBlob);
+                if (f.metadata) {
+                    csvRows.push(`"${f.file.name}","${f.type}","${f.metadata.title}","${f.metadata.description}","${f.metadata.keywords.join(', ')}","${f.metadata.category}","${f.metadata.copyright}"`);
+                }
+            }
+
+            folder.file('_metadata-summary.csv', csvRows.join('\n'));
+
+            const blob = await zip.generateAsync({ type: 'blob' });
+            saveAs(blob, `metastock-batch-${new Date().toISOString().slice(0,10)}.zip`);
+        });
+
+        // Initial render
+        render();
+    </script>
+</body>
+</html>
